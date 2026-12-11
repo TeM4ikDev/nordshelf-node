@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nordshelf_node_db
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nordshelf}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the root .env}
+      POSTGRES_DB: ${POSTGRES_DB:-nordshelf}
+    ports:
+      - "5543:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nordshelf} -d ${POSTGRES_DB:-nordshelf}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: nordshelf_node_mail
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  stripe-cli:
+    image: stripe/stripe-cli:latest
+    container_name: nordshelf_node_stripe
+    profiles:
+      - stripe
+    mem_limit: 128m
+    command: ["listen", "--events", "payment_intent.succeeded,payment_intent.payment_failed", "--forward-to", "http://host.docker.internal:8080/api/webhooks/stripe"]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY in the root .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nordshelf_node_backend
+    restart: unless-stopped
+    mem_limit: 512m
+    profiles:
+      - prod
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nordshelf}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-nordshelf}
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/app/backend/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  uploads:

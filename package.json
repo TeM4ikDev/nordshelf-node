@@ -1,0 +1,10 @@
+{
+  "name": "nordshelf",
+  "private": true,
+  "scripts": {
+    "infra": "docker compose up -d postgres mailhog",
+    "stripe": "docker compose --profile stripe up stripe-cli",
+    "tools": "node scripts/open-tools.mjs",
+    "work": "npm run infra && npx -y concurrently@9 -n back,client,admin,stripe,tools -c blue,green,magenta,yellow,cyan \"cd backend && npm run start:dev\" \"cd client && npm run dev\" \"cd admin-panel && npm run dev\" \"npm run stripe\" \"node scripts/open-tools.mjs\""
+  }
+}
